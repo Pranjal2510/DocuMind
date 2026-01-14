@@ -1,0 +1,18 @@
+[tool.poetry]
+name = "documind-server"
+version = "1.0.0"
+description = "DocuMind Backend API Server - AI-powered document extraction"
+authors = ["DocuMind Team"]
+
+[tool.black]
+line-length = 100
+target-version = ['py311']
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+

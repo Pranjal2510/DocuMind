@@ -5,6 +5,7 @@ import { GradientButton } from '@/components/ui/GradientButton';
 import { FeatureCard } from '@/components/ui/FeatureCard';
 import { Button } from '@/components/ui/button';
 import { Navbar } from '@/components/Navbar';
+import { useAuth } from '@/contexts/AuthContext';
 
 const features = [
   {
@@ -36,6 +37,9 @@ const steps = [
 ];
 
 export default function LandingPage() {
+  const { isAuthenticated } = useAuth();
+  const startButtonPath = isAuthenticated ? '/upload' : '/signup';
+
   return (
     <div className="min-h-screen gradient-hero-bg">
       <Navbar />
@@ -66,15 +70,18 @@ export default function LandingPage() {
           </p>
           
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 animate-slide-up" style={{ animationDelay: '200ms' }}>
-            <Link to="/upload">
+            <Link to={startButtonPath}>
               <GradientButton size="lg" icon={<ArrowRight className="h-5 w-5" />}>
-                Start Extracting
+                {isAuthenticated ? 'Start Extracting' : 'Get Started'}
               </GradientButton>
             </Link>
-            <Button variant="outline" size="lg" className="gap-2">
-              <Play className="h-4 w-4" />
-              View Demo
-            </Button>
+            {!isAuthenticated && (
+              <Link to="/login">
+                <Button variant="outline" size="lg" className="gap-2">
+                  Sign In
+                </Button>
+              </Link>
+            )}
           </div>
         </div>
       </section>
@@ -137,9 +144,9 @@ export default function LandingPage() {
             <p className="text-muted-foreground mb-8">
               Join thousands of teams using DocuMind AI to automate their document processing
             </p>
-            <Link to="/upload">
+            <Link to={startButtonPath}>
               <GradientButton size="lg" icon={<Sparkles className="h-5 w-5" />}>
-                Get Started Free
+                {isAuthenticated ? 'Go to Dashboard' : 'Get Started Free'}
               </GradientButton>
             </Link>
           </div>

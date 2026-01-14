@@ -1,73 +1,190 @@
-# Welcome to your Lovable project
+# DocuMind
 
-## Project info
+AI-powered document extraction and database insertion platform. Transform unstructured documents (PDFs, DOCX, images) into clean, query-ready database records using advanced LLMs.
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+## Project Structure
 
-## How can I edit this code?
+```
+DocuMind/
+├── client/          # Frontend React application
+│   ├── src/
+│   │   ├── components/    # React components
+│   │   ├── contexts/      # React contexts (Auth, Extraction)
+│   │   ├── pages/         # Page components
+│   │   ├── lib/           # Utilities and API clients
+│   │   └── types/          # TypeScript type definitions
+│   ├── public/            # Static assets
+│   └── package.json
+│
+└── server/          # Backend Express API server
+    ├── src/
+    │   ├── config/        # Configuration files
+    │   ├── middleware/    # Express middleware
+    │   ├── models/        # Database models (Mongoose)
+    │   ├── routes/        # API routes
+    │   ├── utils/         # Utility functions
+    │   └── index.ts       # Server entry point
+    └── package.json
+```
 
-There are several ways of editing your application.
+## Features
 
-**Use Lovable**
+### Frontend (Client)
+- 🎨 Modern React + TypeScript + Vite
+- 🎭 shadcn/ui component library
+- 🔐 User authentication (Sign up, Login)
+- 📄 Document upload and processing
+- 🤖 AI-powered data extraction
+- 📊 Data review and validation
+- 💾 Database record management
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
+### Backend (Server)
+- 🚀 Express.js + TypeScript
+- 🗄️ MongoDB with Mongoose
+- 🔒 JWT authentication
+- ✅ Input validation with Zod
+- 🛡️ Password hashing with bcrypt
+- 🌐 CORS enabled for frontend
 
-Changes made via Lovable will be committed automatically to this repo.
+## Getting Started
 
-**Use your preferred IDE**
+### Prerequisites
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+- Node.js (v18 or higher)
+- MongoDB (local installation or MongoDB Atlas)
+- npm or yarn
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
+### Backend Setup
 
-Follow these steps:
+1. Navigate to the server directory:
+```bash
+cd server
+```
 
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
+2. Install dependencies:
+```bash
+npm install
+```
 
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
+3. Create a `.env` file:
+```bash
+cp .env.example .env
+```
 
-# Step 3: Install the necessary dependencies.
-npm i
+4. Update `.env` with your configuration:
+```env
+PORT=3000
+NODE_ENV=development
+MONGODB_URI=mongodb://localhost:27017/documind
+JWT_SECRET=your-super-secret-jwt-key-change-this-in-production
+JWT_EXPIRES_IN=7d
+CLIENT_URL=http://localhost:5173
+```
 
-# Step 4: Start the development server with auto-reloading and an instant preview.
+5. Start the backend server:
+```bash
 npm run dev
 ```
 
-**Edit a file directly in GitHub**
+The backend will run on `http://localhost:3000`
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+### Frontend Setup
 
-**Use GitHub Codespaces**
+1. Navigate to the client directory:
+```bash
+cd client
+```
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+2. Install dependencies:
+```bash
+npm install
+```
 
-## What technologies are used for this project?
+3. Create a `.env` file (optional, defaults are set):
+```env
+VITE_API_URL=http://localhost:3000/api
+```
 
-This project is built with:
+4. Start the development server:
+```bash
+npm run dev
+```
 
-- Vite
+The frontend will run on `http://localhost:5173`
+
+## API Endpoints
+
+### Authentication
+- `POST /api/auth/signup` - Create a new user account
+- `POST /api/auth/login` - Login with email and password
+- `GET /api/auth/me` - Get current user (requires authentication)
+- `POST /api/auth/logout` - Logout (requires authentication)
+
+### Health Check
+- `GET /health` - Server health check
+
+## Development
+
+### Running Both Frontend and Backend
+
+Open two terminal windows:
+
+**Terminal 1 - Backend:**
+```bash
+cd server
+npm run dev
+```
+
+**Terminal 2 - Frontend:**
+```bash
+cd client
+npm run dev
+```
+
+## Tech Stack
+
+### Frontend
+- React 18
 - TypeScript
-- React
-- shadcn-ui
+- Vite
+- React Router
+- TanStack Query
+- shadcn/ui
 - Tailwind CSS
+- Zod (validation)
+- React Hook Form
 
-## How can I deploy this project?
+### Backend
+- Node.js
+- Express.js
+- TypeScript
+- MongoDB
+- Mongoose
+- JWT (jsonwebtoken)
+- bcryptjs
+- Zod (validation)
 
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
+## Environment Variables
 
-## Can I connect a custom domain to my Lovable project?
+### Backend (.env)
+- `PORT` - Server port (default: 3000)
+- `MONGODB_URI` - MongoDB connection string
+- `JWT_SECRET` - Secret key for JWT tokens
+- `JWT_EXPIRES_IN` - Token expiration time
+- `CLIENT_URL` - Frontend URL for CORS
 
-Yes, you can!
+### Frontend (.env)
+- `VITE_API_URL` - Backend API URL (default: http://localhost:3000/api)
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+## Security Notes
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+- Always use a strong `JWT_SECRET` in production
+- Never commit `.env` files to version control
+- Use HTTPS in production
+- Consider implementing rate limiting
+- Consider adding token refresh mechanism
+
+## License
+
+ISC
+
