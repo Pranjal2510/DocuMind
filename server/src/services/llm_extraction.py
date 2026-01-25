@@ -26,7 +26,7 @@ except ImportError:
     anthropic = None
 
 try:
-    import google.generativeai as genai
+    from google import genai
 except ImportError:
     genai = None
 
@@ -77,11 +77,11 @@ class LLMExtractionService:
             self.client = anthropic.Anthropic(api_key=anthropic_api_key)
         elif self.provider == "gemini":
             if genai is None:
-                raise ImportError("Google Generative AI package not installed. Run: pip install google-generativeai")
+                raise ImportError("Google GenAI package not installed. Run: pip install google-genai")
             if not gemini_api_key:
                 raise ValueError("Gemini API key is required")
-            genai.configure(api_key=gemini_api_key)
-            self.client = genai.GenerativeModel(model)
+            self.gemini_api_key = gemini_api_key
+            self.client = genai.Client(api_key=gemini_api_key)
         else:
             raise ValueError(f"Unsupported provider: {provider}. Supported: openai, anthropic, gemini")
         
@@ -266,20 +266,19 @@ Now extract the data and return ONLY a valid JSON object with the specified fiel
     def _call_gemini(self, prompt: str) -> str:
         """Call Google Gemini API for extraction."""
         try:
-            # Configure generation settings for structured output
-            generation_config = {
-                "temperature": 0.1,  # Low temperature for consistent extraction
-                "max_output_tokens": 2000,
-            }
-            
             # Build the full prompt with system instructions
             full_prompt = """You are a precise document data extraction assistant. You always return valid JSON only, with no additional text or formatting.
 
 """ + prompt
             
-            response = self.client.generate_content(
-                full_prompt,
-                generation_config=generation_config
+            # Use the new google-genai API
+            response = self.client.models.generate_content(
+                model=self.model,
+                contents=full_prompt,
+                config={
+                    "temperature": 0.1,
+                    "max_output_tokens": 2000,
+                }
             )
             
             # Extract text from response
