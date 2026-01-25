@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Navbar } from '@/components/Navbar';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useExtraction } from '@/contexts/ExtractionContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { 
   Download, 
   FileText, 
@@ -15,7 +16,8 @@ import {
   RefreshCw,
   FileCode,
   FileSpreadsheet,
-  FileDown
+  FileDown,
+  Loader2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -24,15 +26,67 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { documentApi, DocumentRecord } from '@/lib/api/documents';
+import { useToast } from '@/hooks/use-toast';
 
 export default function RecordsPage() {
   const { insertedRecords, schema } = useExtraction();
+  const { user } = useAuth();
+  const { toast } = useToast();
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const [dbRecords, setDbRecords] = useState<DocumentRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [totalRecords, setTotalRecords] = useState(0);
   const recordsPerPage = 10;
 
+  // Fetch records from database on mount
+  useEffect(() => {
+    if (user) {
+      fetchRecords();
+    }
+  }, [user, currentPage]);
+
+  const fetchRecords = async () => {
+    if (!user) return;
+    
+    setIsLoading(true);
+    try {
+      const response = await documentApi.getHistory(user.id, currentPage, recordsPerPage);
+      setDbRecords(response.documents);
+      setTotalRecords(response.total);
+    } catch (error) {
+      console.error('Failed to fetch records:', error);
+      toast({
+        title: 'Error',
+        description: 'Failed to fetch records from database',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Combine local and DB records (local takes priority for recent insertions)
+  const allRecords = React.useMemo(() => {
+    const localIds = new Set(insertedRecords.map(r => r.id));
+    const filteredDbRecords = dbRecords.filter(r => !localIds.has(r.document_id));
+    
+    // Convert DB records to display format
+    const formattedDbRecords = filteredDbRecords.map(r => ({
+      id: r.document_id,
+      data: r.extracted_data as Record<string, string | number | boolean | null>,
+      sourceFile: r.file_name,
+      confidence: Math.round(r.extraction_confidence * 100),
+      validated: true,
+      insertedAt: new Date(r.created_at),
+    }));
+    
+    return [...insertedRecords, ...formattedDbRecords];
+  }, [insertedRecords, dbRecords]);
+
   // Filter records based on search
-  const filteredRecords = insertedRecords.filter(record => {
+  const filteredRecords = allRecords.filter(record => {
     if (!searchQuery) return true;
     return Object.values(record.data).some(value => 
       String(value).toLowerCase().includes(searchQuery.toLowerCase())
@@ -40,13 +94,58 @@ export default function RecordsPage() {
   });
 
   // Pagination
-  const totalPages = Math.ceil(filteredRecords.length / recordsPerPage);
-  const startIndex = (currentPage - 1) * recordsPerPage;
-  const paginatedRecords = filteredRecords.slice(startIndex, startIndex + recordsPerPage);
+  const totalPages = Math.max(1, Math.ceil(totalRecords / recordsPerPage));
+  const paginatedRecords = filteredRecords;
 
   const handleExport = (format: 'csv' | 'sql' | 'report') => {
-    console.log('Exporting as:', format);
-    // In a real app, this would generate and download the file
+    const dataToExport = filteredRecords;
+    
+    if (format === 'csv') {
+      // Generate CSV
+      const headers = schema.length > 0 
+        ? schema.map(s => s.name) 
+        : Object.keys(dataToExport[0]?.data || {});
+      
+      const csvContent = [
+        headers.join(','),
+        ...dataToExport.map(record => 
+          headers.map(h => JSON.stringify(record.data[h] ?? '')).join(',')
+        )
+      ].join('\n');
+      
+      const blob = new Blob([csvContent], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `docuMind_export_${new Date().toISOString().split('T')[0]}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      
+      toast({
+        title: 'Export Complete',
+        description: `Exported ${dataToExport.length} records as CSV`,
+      });
+    } else if (format === 'report') {
+      // Generate JSON report
+      const reportData = {
+        exportDate: new Date().toISOString(),
+        totalRecords: dataToExport.length,
+        records: dataToExport,
+      };
+      
+      const blob = new Blob([JSON.stringify(reportData, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `docuMind_report_${new Date().toISOString().split('T')[0]}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      
+      toast({
+        title: 'Report Generated',
+        description: `Downloaded report with ${dataToExport.length} records`,
+      });
+    }
   };
 
   return (
@@ -114,7 +213,12 @@ export default function RecordsPage() {
           </div>
 
           {/* Records Table */}
-          {insertedRecords.length === 0 ? (
+          {isLoading ? (
+            <div className="card-elevated p-12 text-center animate-fade-in">
+              <Loader2 className="h-8 w-8 animate-spin text-primary mx-auto mb-4" />
+              <p className="text-muted-foreground">Loading records...</p>
+            </div>
+          ) : allRecords.length === 0 ? (
             <div className="card-elevated p-12 text-center animate-fade-in">
               <div className="w-16 h-16 rounded-2xl bg-muted flex items-center justify-center mx-auto mb-4">
                 <FileText className="h-8 w-8 text-muted-foreground" />
@@ -203,7 +307,7 @@ export default function RecordsPage() {
               {totalPages > 1 && (
                 <div className="flex items-center justify-between mt-6">
                   <p className="text-sm text-muted-foreground">
-                    Showing {startIndex + 1}-{Math.min(startIndex + recordsPerPage, filteredRecords.length)} of {filteredRecords.length} records
+                    Page {currentPage} of {totalPages} ({totalRecords} total records)
                   </p>
                   <div className="flex items-center gap-2">
                     <Button
@@ -235,13 +339,13 @@ export default function RecordsPage() {
           <div className="mt-12">
             <h2 className="text-xl font-semibold text-foreground mb-4">Extraction History</h2>
             <div className="card-elevated p-6">
-              {insertedRecords.length === 0 ? (
+              {allRecords.length === 0 ? (
                 <p className="text-muted-foreground text-center py-4">
                   No extraction jobs yet
                 </p>
               ) : (
                 <div className="space-y-3">
-                  {[...new Set(insertedRecords.map(r => r.sourceFile))].slice(0, 5).map((fileName, index) => (
+                  {[...new Set(allRecords.map(r => r.sourceFile))].slice(0, 5).map((fileName) => (
                     <div
                       key={fileName}
                       className="flex items-center justify-between p-3 bg-muted/30 rounded-xl"
@@ -251,7 +355,7 @@ export default function RecordsPage() {
                         <div>
                           <p className="text-sm font-medium text-foreground">{fileName}</p>
                           <p className="text-xs text-muted-foreground">
-                            {insertedRecords.filter(r => r.sourceFile === fileName).length} records
+                            {allRecords.filter(r => r.sourceFile === fileName).length} records
                           </p>
                         </div>
                       </div>

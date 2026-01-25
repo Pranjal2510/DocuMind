@@ -1,150 +1,123 @@
-"""Authentication endpoints."""
+"""Authentication endpoints with Firebase support."""
 import logging
-from fastapi import APIRouter, HTTPException, Header
-from pydantic import BaseModel, EmailStr
+from fastapi import APIRouter, HTTPException, Header, Depends
+from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime
-import uuid
+
+from src.services.firebase_auth import verify_firebase_token, get_firebase_user
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-# In-memory user storage (replace with database in production)
-users_db: dict[str, dict] = {}
-
-
-class SignUpRequest(BaseModel):
-    name: str
-    email: EmailStr
-    password: str
-
-
-class LoginRequest(BaseModel):
-    email: EmailStr
-    password: str
-
 
 class UserResponse(BaseModel):
+    """User response model."""
     id: str
     name: str
     email: str
     createdAt: str
+    emailVerified: bool = False
+    photoUrl: Optional[str] = None
 
 
-class AuthResponse(BaseModel):
-    user: UserResponse
-    token: str
+class FirebaseUser(BaseModel):
+    """Firebase user data extracted from token."""
+    uid: str
+    email: Optional[str] = None
+    name: Optional[str] = None
+    picture: Optional[str] = None
+    email_verified: bool = False
 
 
-@router.post("/signup", response_model=AuthResponse)
-async def signup(request: SignUpRequest):
-    """Create a new user account."""
-    # Check if user already exists
-    for user_id, user_data in users_db.items():
-        if user_data["email"].lower() == request.email.lower():
-            raise HTTPException(status_code=409, detail="User with this email already exists")
+async def get_current_firebase_user(
+    authorization: Optional[str] = Header(None, alias="Authorization")
+) -> FirebaseUser:
+    """Dependency to get and verify the current Firebase user.
     
-    # Create new user
-    user_id = str(uuid.uuid4())
-    token = f"token_{user_id}_{uuid.uuid4().hex[:8]}"
+    Use this as a dependency in protected endpoints:
+        @router.get("/protected")
+        async def protected_route(user: FirebaseUser = Depends(get_current_firebase_user)):
+            return {"message": f"Hello {user.email}"}
+    """
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=401, 
+            detail="Authentication required. Please provide a valid Firebase ID token."
+        )
     
-    user_data = {
-        "id": user_id,
-        "name": request.name,
-        "email": request.email,
-        "password": request.password,  # In production, hash this!
-        "createdAt": datetime.now().isoformat(),
-    }
+    token = authorization.replace("Bearer ", "")
     
-    users_db[user_id] = user_data
+    # Verify Firebase token
+    decoded_token = verify_firebase_token(token)
     
-    logger.info(f"New user created: {request.email}")
+    if not decoded_token:
+        raise HTTPException(
+            status_code=401, 
+            detail="Invalid or expired token. Please sign in again."
+        )
     
-    return AuthResponse(
-        user=UserResponse(
-            id=user_id,
-            name=request.name,
-            email=request.email,
-            createdAt=user_data["createdAt"],
-        ),
-        token=token,
-    )
-
-
-@router.post("/login", response_model=AuthResponse)
-async def login(request: LoginRequest):
-    """Login with email and password."""
-    # Find user by email
-    user_data = None
-    user_id = None
-    
-    for uid, data in users_db.items():
-        if data["email"].lower() == request.email.lower():
-            user_data = data
-            user_id = uid
-            break
-    
-    if not user_data:
-        raise HTTPException(status_code=401, detail="Invalid email or password")
-    
-    # Check password (in production, use bcrypt)
-    if user_data["password"] != request.password:
-        raise HTTPException(status_code=401, detail="Invalid email or password")
-    
-    # Generate token
-    token = f"token_{user_id}_{uuid.uuid4().hex[:8]}"
-    
-    logger.info(f"User logged in: {request.email}")
-    
-    return AuthResponse(
-        user=UserResponse(
-            id=user_id,
-            name=user_data["name"],
-            email=user_data["email"],
-            createdAt=user_data["createdAt"],
-        ),
-        token=token,
+    return FirebaseUser(
+        uid=decoded_token.get("uid", ""),
+        email=decoded_token.get("email"),
+        name=decoded_token.get("name"),
+        picture=decoded_token.get("picture"),
+        email_verified=decoded_token.get("email_verified", False),
     )
 
 
 @router.get("/me", response_model=UserResponse)
-async def get_current_user(authorization: Optional[str] = Header(None, alias="Authorization")):
-    """Get current user (requires authentication)."""
-    # Get token from Authorization header
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Authentication required")
+async def get_current_user(
+    user: FirebaseUser = Depends(get_current_firebase_user)
+):
+    """Get current authenticated user info.
     
-    token = authorization.replace("Bearer ", "")
+    Requires a valid Firebase ID token in the Authorization header.
+    """
+    # Get additional user info from Firebase if needed
+    firebase_user = get_firebase_user(user.uid)
     
-    # Simple token lookup (in production, use JWT verification)
-    # Extract user_id from token format: token_{user_id}_{random}
-    if not token.startswith("token_"):
-        raise HTTPException(status_code=401, detail="Invalid token")
-    
-    # Find user by extracting user_id from token
-    # This is simplified - in production use proper JWT
-    parts = token.split("_")
-    if len(parts) < 2:
-        raise HTTPException(status_code=401, detail="Invalid token format")
-    
-    user_id = parts[1] if len(parts) > 1 else None
-    
-    if not user_id or user_id not in users_db:
-        raise HTTPException(status_code=401, detail="User not found")
-    
-    user_data = users_db[user_id]
+    created_at = datetime.now().isoformat()
+    if firebase_user and firebase_user.get("created_at"):
+        # Convert timestamp to ISO format
+        created_at = datetime.fromtimestamp(
+            firebase_user["created_at"] / 1000
+        ).isoformat()
     
     return UserResponse(
-        id=user_id,
-        name=user_data["name"],
-        email=user_data["email"],
-        createdAt=user_data["createdAt"],
+        id=user.uid,
+        name=user.name or user.email.split("@")[0] if user.email else "User",
+        email=user.email or "",
+        createdAt=created_at,
+        emailVerified=user.email_verified,
+        photoUrl=user.picture,
     )
+
+
+@router.post("/verify-token")
+async def verify_token(
+    user: FirebaseUser = Depends(get_current_firebase_user)
+):
+    """Verify if a Firebase token is valid.
+    
+    Returns user info if token is valid, 401 if invalid.
+    """
+    return {
+        "valid": True,
+        "uid": user.uid,
+        "email": user.email,
+        "emailVerified": user.email_verified,
+    }
 
 
 @router.post("/logout")
 async def logout():
-    """Logout (client-side token removal)."""
+    """Logout endpoint (client-side operation for Firebase).
+    
+    Note: With Firebase, logout is primarily handled client-side.
+    This endpoint exists for API consistency and can be used for
+    server-side cleanup if needed (e.g., invalidating sessions).
+    """
     return {"message": "Logged out successfully"}
 

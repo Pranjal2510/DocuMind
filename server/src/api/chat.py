@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from src.services.memory_store import get_document_data
 from src.services.llm_service import LLMService
 from src.config import settings
+from src.db.repositories.processed_docs import get_processed_document
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +19,7 @@ llm_service = LLMService(
     model=settings.llm_model,
     openai_api_key=settings.openai_api_key,
     anthropic_api_key=settings.anthropic_api_key,
+    gemini_api_key=settings.gemini_api_key,
 )
 
 
@@ -36,7 +38,10 @@ class ChatResponse(BaseModel):
 @router.post("", response_model=ChatResponse)
 async def chat_with_document(payload: ChatRequest):
     """Query a processed document by file_id and get an AI-generated answer."""
-    doc = get_document_data(payload.file_id)
+    # Prefer MongoDB (persistent), fallback to in-memory (dev)
+    doc = await get_processed_document(payload.file_id)
+    if not doc:
+        doc = get_document_data(payload.file_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found. Please process it first.")
 

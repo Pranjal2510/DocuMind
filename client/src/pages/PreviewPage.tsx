@@ -5,6 +5,7 @@ import { GradientButton } from '@/components/ui/GradientButton';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useExtraction } from '@/contexts/ExtractionContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { Database, Check, ChevronDown, RotateCcw, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -18,6 +19,7 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import confetti from 'canvas-confetti';
+import { documentApi } from '@/lib/api/documents';
 
 const fieldTypeColors: Record<string, string> = {
   string: 'bg-primary/10 text-primary',
@@ -31,7 +33,8 @@ const fieldTypeColors: Record<string, string> = {
 
 export default function PreviewPage() {
   const navigate = useNavigate();
-  const { extractedRecords, schema, addInsertedRecords, resetExtraction } = useExtraction();
+  const { extractedRecords, schema, addInsertedRecords, resetExtraction, currentJob } = useExtraction();
+  const { user } = useAuth();
   const { toast } = useToast();
   const [selectedTable, setSelectedTable] = useState('auto-create');
   const [upsertMode, setUpsertMode] = useState(false);
@@ -44,34 +47,70 @@ export default function PreviewPage() {
   }, [extractedRecords, navigate]);
 
   const handleInsert = async () => {
+    if (!user) {
+      toast({
+        title: 'Authentication Required',
+        description: 'Please log in to insert records.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    
     setIsInserting(true);
     
-    // Simulate insertion delay
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    
-    // Add to history
-    addInsertedRecords(extractedRecords);
-    
-    // Success animation
-    confetti({
-      particleCount: 100,
-      spread: 70,
-      origin: { y: 0.6 },
-      colors: ['#3B82F6', '#8B5CF6', '#EC4899'],
-    });
+    try {
+      // Insert each record into the database
+      for (const record of extractedRecords) {
+        await documentApi.insert({
+          document_id: record.id,
+          extracted_json: record.data,
+          user_id: user.id,
+          file_name: record.sourceFile,
+          raw_text_preview: currentJob?.results?.find(r => r.id === record.id)?.rawText?.slice(0, 500) || '',
+          extraction_confidence: record.confidence / 100,
+          schema_used: {
+            fields: schema.map(s => ({
+              name: s.name,
+              type: s.type,
+              required: s.required,
+            })),
+          },
+        });
+      }
+      
+      // Add to local history
+      addInsertedRecords(extractedRecords);
+      
+      // Success animation
+      confetti({
+        particleCount: 100,
+        spread: 70,
+        origin: { y: 0.6 },
+        colors: ['#3B82F6', '#8B5CF6', '#EC4899'],
+      });
 
-    toast({
-      title: 'Records Inserted Successfully!',
-      description: `${extractedRecords.length} record(s) have been added to the database.`,
-    });
+      toast({
+        title: 'Records Inserted Successfully!',
+        description: `${extractedRecords.length} record(s) have been added to the database.`,
+      });
 
-    setIsInserting(false);
-    
-    // Reset and navigate
-    setTimeout(() => {
-      resetExtraction();
-      navigate('/records');
-    }, 1500);
+      setIsInserting(false);
+      
+      // Reset and navigate
+      setTimeout(() => {
+        resetExtraction();
+        navigate('/records');
+      }, 1500);
+      
+    } catch (error) {
+      console.error('Insert failed:', error);
+      toast({
+        title: 'Insertion Failed',
+        description: error instanceof Error ? error.message : 'Failed to insert records',
+        variant: 'destructive',
+      });
+      setIsInserting(false);
+    }
   };
 
   return (

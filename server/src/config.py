@@ -1,6 +1,24 @@
 """Configuration settings for the application."""
+import os
+import platform
 from pydantic_settings import BaseSettings
 from typing import List
+
+
+def get_default_tesseract_path() -> str:
+    """Get default Tesseract path based on OS."""
+    if platform.system() == "Windows":
+        # Common Windows installation paths
+        possible_paths = [
+            r"C:\Program Files\Tesseract-OCR\tesseract.exe",
+            r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
+        ]
+        for path in possible_paths:
+            if os.path.exists(path):
+                return path
+        return possible_paths[0]  # Default Windows path
+    else:
+        return "/usr/bin/tesseract"  # Linux/Mac default
 
 
 class Settings(BaseSettings):
@@ -14,8 +32,9 @@ class Settings(BaseSettings):
     # LLM
     openai_api_key: str = ""
     anthropic_api_key: str = ""
-    llm_provider: str = "openai"  # openai or anthropic
-    llm_model: str = "gpt-3.5-turbo"  # Use gpt-3.5-turbo for free tier, gpt-4-turbo-preview for better accuracy
+    gemini_api_key: str = ""
+    llm_provider: str = "openai"  # openai, anthropic, or gemini
+    llm_model: str = "gpt-3.5-turbo"  # gpt-3.5-turbo, claude-3-haiku, gemini-1.5-flash
     
     # File Upload
     max_file_size: int = 10 * 1024 * 1024  # 10MB
@@ -23,7 +42,12 @@ class Settings(BaseSettings):
     temp_dir: str = "./temp"
     
     # OCR
-    tesseract_cmd: str = "/usr/bin/tesseract"
+    tesseract_cmd: str = get_default_tesseract_path()
+
+    # MongoDB (Atlas)
+    mongodb_uri: str = ""
+    mongodb_db: str = "documind"
+    mongodb_collection: str = "processed_documents"
     
     # CORS
     allowed_origins: List[str] = ["http://localhost:5173", "http://localhost:3000", "http://localhost:8080"]
@@ -32,6 +56,10 @@ class Settings(BaseSettings):
     # API
     api_prefix: str = "/api"
     api_version: str = "v1"
+    
+    # Firebase
+    firebase_service_account_path: str = "firebase-service-account.json"
+    firebase_project_id: str = ""
     
     class Config:
         env_file = ".env"

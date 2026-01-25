@@ -12,19 +12,19 @@ DocuMind/
 │   │   ├── contexts/      # React contexts (Auth, Extraction)
 │   │   ├── pages/         # Page components
 │   │   ├── lib/           # Utilities and API clients
-│   │   └── types/          # TypeScript type definitions
+│   │   └── types/         # TypeScript type definitions
 │   ├── public/            # Static assets
 │   └── package.json
 │
-└── server/          # Backend Express API server
+└── server/          # Backend FastAPI server (Python)
     ├── src/
-    │   ├── config/        # Configuration files
-    │   ├── middleware/    # Express middleware
-    │   ├── models/        # Database models (Mongoose)
-    │   ├── routes/        # API routes
-    │   ├── utils/         # Utility functions
-    │   └── index.ts       # Server entry point
-    └── package.json
+    │   ├── api/           # API route handlers
+    │   ├── db/            # MongoDB (Motor) database layer
+    │   ├── models/        # Pydantic schemas
+    │   ├── services/      # Business logic (LLM, file processing)
+    │   └── config.py      # Configuration settings
+    ├── requirements.txt
+    └── run.py             # Server entry point
 ```
 
 ## Features
@@ -39,20 +39,23 @@ DocuMind/
 - 💾 Database record management
 
 ### Backend (Server)
-- 🚀 Express.js + TypeScript
-- 🗄️ MongoDB with Mongoose
-- 🔒 JWT authentication
-- ✅ Input validation with Zod
-- 🛡️ Password hashing with bcrypt
+- 🚀 FastAPI + Python
+- 🗄️ MongoDB with Motor (async)
+- 🔒 Token-based authentication
+- ✅ Input validation with Pydantic
+- 🛡️ Password hashing
+- 🤖 OpenAI/Anthropic LLM integration
+- 📄 PDF, DOCX, and image processing
 - 🌐 CORS enabled for frontend
 
 ## Getting Started
 
 ### Prerequisites
 
-- Node.js (v18 or higher)
+- Node.js (v18 or higher) - for frontend
+- Python (v3.10 or higher) - for backend
 - MongoDB (local installation or MongoDB Atlas)
-- npm or yarn
+- OpenAI or Anthropic API key
 
 ### Backend Setup
 

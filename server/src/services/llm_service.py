@@ -2,8 +2,22 @@
 import json
 import logging
 from typing import Dict, Any, Optional, List
-from openai import OpenAI
-import anthropic
+
+# LLM SDK imports (optional - only load what's needed)
+try:
+    from openai import OpenAI
+except ImportError:
+    OpenAI = None
+
+try:
+    import anthropic
+except ImportError:
+    anthropic = None
+
+try:
+    import google.generativeai as genai
+except ImportError:
+    genai = None
 
 logger = logging.getLogger(__name__)
 
@@ -16,29 +30,42 @@ class LLMService:
         provider: str = "openai",
         model: str = "gpt-4-turbo-preview",
         openai_api_key: Optional[str] = None,
-        anthropic_api_key: Optional[str] = None
+        anthropic_api_key: Optional[str] = None,
+        gemini_api_key: Optional[str] = None
     ):
         """Initialize LLM service.
         
         Args:
-            provider: LLM provider ('openai' or 'anthropic')
+            provider: LLM provider ('openai', 'anthropic', or 'gemini')
             model: Model name to use
             openai_api_key: OpenAI API key
             anthropic_api_key: Anthropic API key
+            gemini_api_key: Google Gemini API key
         """
         self.provider = provider.lower()
         self.model = model
         
         if self.provider == "openai":
+            if OpenAI is None:
+                raise ImportError("OpenAI package not installed. Run: pip install openai")
             if not openai_api_key:
                 raise ValueError("OpenAI API key is required")
             self.client = OpenAI(api_key=openai_api_key)
         elif self.provider == "anthropic":
+            if anthropic is None:
+                raise ImportError("Anthropic package not installed. Run: pip install anthropic")
             if not anthropic_api_key:
                 raise ValueError("Anthropic API key is required")
             self.client = anthropic.Anthropic(api_key=anthropic_api_key)
+        elif self.provider == "gemini":
+            if genai is None:
+                raise ImportError("Google Generative AI package not installed. Run: pip install google-generativeai")
+            if not gemini_api_key:
+                raise ValueError("Gemini API key is required")
+            genai.configure(api_key=gemini_api_key)
+            self.client = genai.GenerativeModel(model)
         else:
-            raise ValueError(f"Unsupported provider: {provider}")
+            raise ValueError(f"Unsupported provider: {provider}. Supported: openai, anthropic, gemini")
     
     def extract_structured_data(
         self,
@@ -70,8 +97,12 @@ class LLMService:
                 logger.info(f"Calling LLM (attempt {attempt + 1}/{max_retries})...")
                 if self.provider == "openai":
                     response = self._extract_with_openai(prompt)
-                else:
+                elif self.provider == "anthropic":
                     response = self._extract_with_anthropic(prompt)
+                elif self.provider == "gemini":
+                    response = self._extract_with_gemini(prompt)
+                else:
+                    raise ValueError(f"Unsupported provider: {self.provider}")
                 
                 logger.info(f"LLM response received (length: {len(response)} chars)")
                 logger.debug(f"LLM response preview: {response[:300]}")
@@ -173,8 +204,12 @@ Return the extracted data as a JSON object:"""
             logger.info(f"Running QA on document (text length: {len(doc_text)})")
             if self.provider == "openai":
                 response = self._extract_with_openai(prompt)
-            else:
+            elif self.provider == "anthropic":
                 response = self._extract_with_anthropic(prompt)
+            elif self.provider == "gemini":
+                response = self._extract_with_gemini(prompt)
+            else:
+                raise ValueError(f"Unsupported provider: {self.provider}")
 
             logger.info("QA response received")
             return response.strip()
@@ -246,6 +281,45 @@ Return the extracted data as a JSON object:"""
         )
         
         return response.content[0].text
+    
+    def _extract_with_gemini(self, prompt: str) -> str:
+        """Extract data using Google Gemini API."""
+        try:
+            logger.info(f"Calling Gemini API with model: {self.model}")
+            
+            # Configure generation settings for structured output
+            generation_config = {
+                "temperature": 0.1,  # Low temperature for consistent extraction
+                "max_output_tokens": 4096,
+            }
+            
+            # Build the full prompt with system instructions
+            full_prompt = """You are a data extraction assistant. Extract ONLY the fields specified in the schema from the provided document text. Return valid JSON only, no explanations or markdown.
+
+""" + prompt
+            
+            response = self.client.generate_content(
+                full_prompt,
+                generation_config=generation_config
+            )
+            
+            # Extract text from response
+            text = response.text.strip()
+            
+            # Clean up any markdown formatting that might have slipped through
+            if text.startswith("```json"):
+                text = text[7:]
+            if text.startswith("```"):
+                text = text[3:]
+            if text.endswith("```"):
+                text = text[:-3]
+            
+            logger.info(f"Gemini API call successful. Response length: {len(text)}")
+            return text.strip()
+            
+        except Exception as e:
+            logger.error(f"Gemini API error: {e}", exc_info=True)
+            raise ValueError(f"Gemini API call failed: {str(e)}. Make sure GEMINI_API_KEY is set correctly.")
     
     def calculate_confidence(self, extracted_data: Dict[str, Any], schema: List[Dict[str, Any]]) -> float:
         """Calculate confidence score for extracted data.

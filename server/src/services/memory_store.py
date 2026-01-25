@@ -28,3 +28,7 @@ def list_documents() -> Dict[str, Dict[str, Any]]:
     """List all stored documents (for debugging)."""
     return _store
 
+
+def is_empty() -> bool:
+    return len(_store) == 0
+

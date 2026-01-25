@@ -31,6 +31,10 @@ ENV/
 .env.local
 .env.*.local
 
+# Firebase Service Account (NEVER COMMIT!)
+firebase-service-account.json
+*-firebase-adminsdk-*.json
+
 # IDE
 .vscode/
 .idea/

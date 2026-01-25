@@ -5,7 +5,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from src.config import settings
-from src.api import upload, auth, extract, chat
+from src.api import upload, auth, extract, chat, ocr, ai, db
+from src.db.mongo import ensure_indexes, close_client
 
 # Configure logging
 logging.basicConfig(
@@ -38,6 +39,20 @@ app.include_router(auth.router, prefix=settings.api_prefix)
 app.include_router(upload.router, prefix=settings.api_prefix)
 app.include_router(extract.router, prefix=settings.api_prefix)
 app.include_router(chat.router, prefix=settings.api_prefix)
+app.include_router(ocr.router, prefix=settings.api_prefix)
+app.include_router(ai.router, prefix=settings.api_prefix)
+app.include_router(db.router, prefix=settings.api_prefix)
+
+
+@app.on_event("startup")
+async def _startup():
+    # Create Mongo indexes if MongoDB is configured
+    await ensure_indexes()
+
+
+@app.on_event("shutdown")
+async def _shutdown():
+    await close_client()
 
 
 @app.get("/")

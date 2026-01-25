@@ -8,6 +8,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   signUp: (name: string, email: string, password: string) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
+  loginWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -18,20 +19,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // Check if user is already logged in
-    const checkAuth = async () => {
-      try {
-        const currentUser = await authApi.getCurrentUser();
-        setUser(currentUser);
-      } catch (error) {
-        console.error('Failed to check auth:', error);
-        setUser(null);
-      } finally {
-        setIsLoading(false);
-      }
-    };
+    // Subscribe to Firebase auth state changes
+    const unsubscribe = authApi.onAuthStateChanged((authUser) => {
+      setUser(authUser);
+      setIsLoading(false);
+    });
 
-    checkAuth();
+    // Cleanup subscription on unmount
+    return () => unsubscribe();
   }, []);
 
   const signUp = async (name: string, email: string, password: string) => {
@@ -41,6 +36,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = async (email: string, password: string) => {
     const response = await authApi.login({ email, password });
+    setUser(response.user);
+  };
+
+  const loginWithGoogle = async () => {
+    const response = await authApi.loginWithGoogle();
     setUser(response.user);
   };
 
@@ -57,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAuthenticated: !!user,
         signUp,
         login,
+        loginWithGoogle,
         logout,
       }}
     >

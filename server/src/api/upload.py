@@ -14,6 +14,7 @@ from src.models.schemas import UploadResponse, ErrorResponse, ExtractionSchema
 from src.services.file_processor import FileProcessor
 from src.services.llm_service import LLMService
 from src.services.memory_store import save_document_data
+from src.db.repositories.processed_docs import upsert_processed_document
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +26,8 @@ llm_service = LLMService(
     provider=settings.llm_provider,
     model=settings.llm_model,
     openai_api_key=settings.openai_api_key,
-    anthropic_api_key=settings.anthropic_api_key
+    anthropic_api_key=settings.anthropic_api_key,
+    gemini_api_key=settings.gemini_api_key
 )
 
 
@@ -154,6 +156,14 @@ async def upload_and_extract(
             
             # Persist extracted content for later chat/QA
             save_document_data(
+                file_id=file_id,
+                text=extracted_text,
+                extracted_data=extracted_data,
+                metadata={"filename": file.filename, "file_type": file_type},
+            )
+
+            # Persist to MongoDB (if configured)
+            await upsert_processed_document(
                 file_id=file_id,
                 text=extracted_text,
                 extracted_data=extracted_data,
