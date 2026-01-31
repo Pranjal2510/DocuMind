@@ -13,12 +13,14 @@ import {
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
+import { useToast } from '@/hooks/use-toast';
 
 interface SchemaBuilderProps {
   schema: SchemaField[];
   onAddField: (field: SchemaField) => void;
   onRemoveField: (id: string) => void;
   onUpdateField: (id: string, updates: Partial<SchemaField>) => void;
+  onSetSchema?: (schema: SchemaField[]) => void;
 }
 
 const fieldTypes: { value: SchemaField['type']; label: string }[] = [
@@ -31,8 +33,61 @@ const fieldTypes: { value: SchemaField['type']; label: string }[] = [
   { value: 'currency', label: 'Currency' },
 ];
 
-export function SchemaBuilder({ schema, onAddField, onRemoveField, onUpdateField }: SchemaBuilderProps) {
+// Map JSON schema types to our field types
+const jsonTypeToFieldType = (jsonType: string, format?: string): SchemaField['type'] => {
+  if (format === 'email') return 'email';
+  if (format === 'uri' || format === 'url') return 'string';
+  if (format === 'date' || format === 'date-time') return 'date';
+  
+  switch (jsonType) {
+    case 'string': return 'string';
+    case 'number': 
+    case 'integer': return 'number';
+    case 'boolean': return 'boolean';
+    default: return 'string';
+  }
+};
+
+// Recursively extract fields from JSON schema
+const extractFieldsFromJsonSchema = (schema: Record<string, unknown>, prefix = ''): SchemaField[] => {
+  const fields: SchemaField[] = [];
+  const properties = schema.properties as Record<string, unknown> | undefined;
+  const required = (schema.required as string[]) || [];
+  
+  if (!properties) return fields;
+  
+  for (const [key, value] of Object.entries(properties)) {
+    const prop = value as Record<string, unknown>;
+    const fieldName = prefix ? `${prefix}.${key}` : key;
+    
+    if (prop.type === 'object' && prop.properties) {
+      // Recursively extract nested object fields
+      fields.push(...extractFieldsFromJsonSchema(prop, fieldName));
+    } else if (prop.type === 'array') {
+      // For arrays, add as a string field (will contain JSON)
+      fields.push({
+        id: crypto.randomUUID(),
+        name: fieldName,
+        type: 'string',
+        required: required.includes(key),
+      });
+    } else {
+      fields.push({
+        id: crypto.randomUUID(),
+        name: fieldName,
+        type: jsonTypeToFieldType(prop.type as string, prop.format as string),
+        required: required.includes(key),
+      });
+    }
+  }
+  
+  return fields;
+};
+
+export function SchemaBuilder({ schema, onAddField, onRemoveField, onUpdateField, onSetSchema }: SchemaBuilderProps) {
   const [showJsonUpload, setShowJsonUpload] = useState(false);
+  const [jsonInput, setJsonInput] = useState('');
+  const { toast } = useToast();
 
   const handleAddField = () => {
     const newField: SchemaField = {
@@ -42,6 +97,62 @@ export function SchemaBuilder({ schema, onAddField, onRemoveField, onUpdateField
       required: false,
     };
     onAddField(newField);
+  };
+
+  const handleApplyJsonSchema = () => {
+    try {
+      const parsed = JSON.parse(jsonInput);
+      let newFields: SchemaField[] = [];
+      
+      // Check if it's a JSON Schema format (has $schema or properties)
+      if (parsed.$schema || parsed.properties) {
+        newFields = extractFieldsFromJsonSchema(parsed);
+      } 
+      // Check if it's our simple format: {fields: [...]}
+      else if (parsed.fields && Array.isArray(parsed.fields)) {
+        newFields = parsed.fields.map((f: Record<string, unknown>) => ({
+          id: crypto.randomUUID(),
+          name: f.name as string || 'Unnamed',
+          type: (f.type as SchemaField['type']) || 'string',
+          required: Boolean(f.required),
+        }));
+      }
+      // Check if it's a plain object - extract keys as fields
+      else if (typeof parsed === 'object' && !Array.isArray(parsed)) {
+        newFields = Object.keys(parsed).map(key => ({
+          id: crypto.randomUUID(),
+          name: key,
+          type: 'string' as const,
+          required: false,
+        }));
+      }
+      
+      if (newFields.length === 0) {
+        throw new Error('No fields could be extracted from the JSON');
+      }
+      
+      // If onSetSchema is provided, replace all fields; otherwise add to existing
+      if (onSetSchema) {
+        onSetSchema(newFields);
+      } else {
+        // Add each field individually
+        newFields.forEach(field => onAddField(field));
+      }
+      
+      toast({
+        title: 'Schema Applied',
+        description: `Successfully imported ${newFields.length} field(s)`,
+      });
+      
+      setShowJsonUpload(false);
+      setJsonInput('');
+    } catch (err) {
+      toast({
+        title: 'Invalid JSON',
+        description: err instanceof Error ? err.message : 'Could not parse JSON schema',
+        variant: 'destructive',
+      });
+    }
   };
 
   return (
@@ -62,15 +173,17 @@ export function SchemaBuilder({ schema, onAddField, onRemoveField, onUpdateField
       {showJsonUpload && (
         <div className="p-4 bg-muted/50 rounded-xl border border-border animate-scale-in">
           <p className="text-sm text-muted-foreground mb-2">
-            Paste your JSON schema or upload a file
+            Paste your JSON schema (supports JSON Schema draft-07 format)
           </p>
           <textarea
-            className="w-full h-24 p-3 text-sm font-mono bg-background border border-border rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-primary"
+            className="w-full h-48 p-3 text-sm font-mono bg-background border border-border rounded-lg resize-y focus:outline-none focus:ring-2 focus:ring-primary"
             placeholder='{"fields": [{"name": "Name", "type": "string", "required": true}]}'
+            value={jsonInput}
+            onChange={(e) => setJsonInput(e.target.value)}
           />
           <div className="flex gap-2 mt-2">
-            <Button size="sm" className="gradient-bg">Apply Schema</Button>
-            <Button size="sm" variant="ghost" onClick={() => setShowJsonUpload(false)}>Cancel</Button>
+            <Button size="sm" className="gradient-bg" onClick={handleApplyJsonSchema}>Apply Schema</Button>
+            <Button size="sm" variant="ghost" onClick={() => { setShowJsonUpload(false); setJsonInput(''); }}>Cancel</Button>
           </div>
         </div>
       )}

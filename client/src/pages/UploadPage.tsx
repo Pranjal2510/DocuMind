@@ -15,6 +15,7 @@ export default function UploadPage() {
     addFiles,
     removeFile,
     schema,
+    setSchema,
     addField,
     removeField,
     updateField,
@@ -67,6 +68,7 @@ export default function UploadPage() {
                 onAddField={addField}
                 onRemoveField={removeField}
                 onUpdateField={updateField}
+                onSetSchema={setSchema}
               />
             </div>
           </div>
